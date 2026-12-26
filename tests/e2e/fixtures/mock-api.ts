@@ -15,6 +15,20 @@ export const SAMPLE_PNG_BYTES = Buffer.from(
   "base64",
 );
 
+export interface MockItemChunkProvenance {
+  chunk_indices: number[];
+  page_numbers?: number[];
+  deduplicated?: boolean;
+}
+
+export interface MockTaxBreakdownLine {
+  label: string;
+  category: "tax" | "perception";
+  rate?: number | null;
+  amount: number;
+  gl_account?: string | null;
+}
+
 export interface MockTicket {
   id: string;
   supermarket: string;
@@ -43,6 +57,7 @@ export interface MockTicket {
     quantity: number;
     price: number;
     total: number;
+    chunk_provenance?: MockItemChunkProvenance;
   }>;
 }
 
@@ -73,6 +88,7 @@ export interface MockReceiptJob {
       quantity: string | null;
       price: string | null;
       total: string | null;
+      chunk_provenance?: MockItemChunkProvenance;
     }>;
     adjustments: Array<{ name: string | null; total: string | null }>;
     [key: string]: unknown;
@@ -150,6 +166,219 @@ interface RouteOverride {
   handler: MockRouteHandler;
 }
 
+export function createMismatchTicket(id: string): MockTicket {
+  return {
+    id,
+    supermarket: "Bistro Delta",
+    date: "2026-12-15 19:40:00",
+    total_amount: 120,
+    currency: "USD",
+    og_ticket_url: "",
+    address: "Av. Corrientes 800",
+    payment_method: "Visa",
+    category: "Meals",
+    tax_id: "123456789",
+    taxes: 10,
+    perceptions: 0,
+    review_status: "needs_review",
+    revision: 1,
+    discount: { desc_items: [], desc_total: 0 },
+    ticket_items: [
+      { name: "Pasta", quantity: 2, price: 35, total: 70 },
+      { name: "Sparkling Water", quantity: 2, price: 15, total: 30 },
+    ],
+  };
+}
+
+export function createImputedTotalJob(id: string): MockReceiptJob {
+  return {
+    id,
+    status: "saved",
+    parse_result: {
+      tickets: [
+        {
+          supermarket: "Kiosco Sol",
+          date: "2026-12-16",
+          total_amount: null,
+          currency: "ARS",
+          tax_id: "30548083156",
+          category: "Office Supplies",
+        },
+      ],
+      items: [
+        { name: "Notebook", quantity: "2", price: "25", total: "50" },
+      ],
+      adjustments: [],
+    },
+  };
+}
+
+export function createNegativeTotalTicket(id: string): MockTicket {
+  return {
+    id,
+    supermarket: "Credit Memo Store",
+    date: "2026-12-16 09:00:00",
+    total_amount: -25,
+    currency: "USD",
+    og_ticket_url: "",
+    address: "Main St",
+    payment_method: "Refund",
+    category: "Refunds",
+    tax_id: "123456789",
+    taxes: 0,
+    perceptions: 0,
+    review_status: "verified",
+    revision: 1,
+    discount: { desc_items: [], desc_total: 0 },
+    ticket_items: [
+      { name: "Returned Cable", quantity: 1, price: -25, total: -25 },
+    ],
+  };
+}
+
+export function createRowMismatchTicket(id: string): MockTicket {
+  return {
+    id,
+    supermarket: "Ferreteria Central",
+    date: "2026-12-17 10:15:00",
+    total_amount: 30,
+    currency: "USD",
+    og_ticket_url: "",
+    address: "Calle 10",
+    payment_method: "Debit",
+    category: "Maintenance",
+    tax_id: "123456789",
+    taxes: 0,
+    perceptions: 0,
+    review_status: "needs_review",
+    revision: 1,
+    discount: { desc_items: [], desc_total: 0 },
+    ticket_items: [
+      { name: "Steel Bolts", quantity: 2, price: 15, total: 25 },
+    ],
+  };
+}
+
+export function createRegionalTaxTicket(id: string): MockTicket {
+  const taxLines: MockTaxBreakdownLine[] = [
+    {
+      label: "IVA 21%",
+      category: "tax",
+      rate: 21,
+      amount: 21,
+      gl_account: "1105",
+    },
+    {
+      label: "Percepción IIBB CABA",
+      category: "perception",
+      rate: 3,
+      amount: 3,
+      gl_account: "1108",
+    },
+  ];
+  return {
+    id,
+    supermarket: "Distribuidora Rio",
+    date: "2026-12-18 14:00:00",
+    total_amount: 124,
+    currency: "ARS",
+    og_ticket_url: "",
+    address: "Av. Santa Fe 1200",
+    payment_method: "Transfer",
+    category: "Inventory",
+    tax_id: "30548083156",
+    taxes: 21,
+    perceptions: 3,
+    review_status: "verified",
+    revision: 1,
+    provenance: {
+      tax_lines: taxLines,
+    },
+    discount: { desc_items: [], desc_total: 0 },
+    ticket_items: [
+      { name: "Paper Ream Box", quantity: 1, price: 100, total: 100 },
+    ],
+  };
+}
+
+export function createChunkedCompareTicket(id: string): MockTicket {
+  return {
+    id,
+    supermarket: "Mayorista Andes Edited",
+    date: "2026-12-19 16:00:00",
+    total_amount: 85,
+    currency: "USD",
+    og_ticket_url: "",
+    address: "Av. Libertador 500",
+    payment_method: "Corporate Card",
+    category: "Office Pantry",
+    tax_id: "123456789",
+    taxes: 0,
+    perceptions: 0,
+    review_status: "verified",
+    revision: 2,
+    provenance: {
+      chunk_summary: {
+        chunk_count: 3,
+        boundary_duplicates_removed: 2,
+        strategy: "page_chunks",
+      },
+    },
+    original_extraction: {
+      page_count: 3,
+      chunk_summary: {
+        chunk_count: 3,
+        boundary_duplicates_removed: 2,
+        strategy: "page_chunks",
+      },
+      tickets: [
+        {
+          supermarket: "Mayorista Andes Raw",
+          date: "2026-12-12 09:00:00",
+          total_amount: "80.00",
+          currency: "USD",
+          tax_id: "123456789",
+          category: "Uncategorized",
+        },
+      ],
+      items: [
+        {
+          name: "Coffee Beans 1kg",
+          quantity: "1",
+          price: "50",
+          total: "50",
+          chunk_provenance: { chunk_indices: [0], page_numbers: [1, 2] },
+        },
+        {
+          name: "Almond Milk Pack",
+          quantity: "1",
+          price: "30",
+          total: "30",
+          chunk_provenance: { chunk_indices: [2], page_numbers: [3] },
+        },
+      ],
+      adjustments: [],
+    },
+    discount: { desc_items: [], desc_total: 0 },
+    ticket_items: [
+      {
+        name: "Coffee Beans 1kg",
+        quantity: 1,
+        price: 55,
+        total: 55,
+        chunk_provenance: { chunk_indices: [0], page_numbers: [1, 2] },
+      },
+      {
+        name: "Almond Milk Pack",
+        quantity: 1,
+        price: 30,
+        total: 30,
+        chunk_provenance: { chunk_indices: [2], page_numbers: [3] },
+      },
+    ],
+  };
+}
+
 export function createInitialSeed(): MockApiState {
   const baseTicket: MockTicket = {
     id: SEED_TICKET_ID,
@@ -224,6 +453,81 @@ function parseJsonBody(rawBody: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+function applyTicketPatch(
+  hit: MockTicket,
+  body: Record<string, unknown>,
+): MockTicket {
+  if (typeof body.supermarket === "string") hit.supermarket = body.supermarket;
+  if (typeof body.address === "string") hit.address = body.address;
+  if (typeof body.date === "string") hit.date = body.date;
+  if (typeof body.payment_method === "string") {
+    hit.payment_method = body.payment_method;
+  }
+  if (typeof body.tax_id === "string") hit.tax_id = body.tax_id;
+  if (typeof body.currency === "string") hit.currency = body.currency;
+  if (typeof body.category === "string") hit.category = body.category;
+  if (typeof body.total_amount === "number") hit.total_amount = body.total_amount;
+  if (typeof body.taxes === "number") hit.taxes = body.taxes;
+  if (typeof body.perceptions === "number") hit.perceptions = body.perceptions;
+  if (typeof body.review_status === "string") {
+    hit.review_status = body.review_status;
+  }
+  if (Array.isArray(body.ticket_items)) {
+    hit.ticket_items = body.ticket_items.map((item) => {
+      const rec = item as Record<string, unknown>;
+      return {
+        name: String(rec.name ?? ""),
+        quantity: Number(rec.quantity ?? 1),
+        price: Number(rec.price ?? 0),
+        total: Number(rec.total ?? 0),
+      };
+    });
+  }
+  if (Array.isArray(body.discounts)) {
+    const descItems = body.discounts.map((entry) => {
+      const rec = entry as Record<string, unknown>;
+      return {
+        desc_name: String(rec.desc_name ?? "Discount"),
+        desc_amount: Math.abs(Number(rec.desc_amount ?? 0)),
+      };
+    });
+    hit.discount = {
+      desc_items: descItems,
+      desc_total: descItems.reduce((sum, item) => sum + item.desc_amount, 0),
+    };
+  }
+
+  const nextProvenance: Record<string, unknown> = {
+    ...(hit.provenance ?? {}),
+  };
+  if (Array.isArray(body.tax_lines)) {
+    nextProvenance.tax_lines = body.tax_lines;
+  }
+  hit.provenance = nextProvenance;
+
+  const nextDecisions: Record<string, unknown> = {
+    ...(hit.review_decisions ?? {}),
+    ...(body.review_decisions && typeof body.review_decisions === "object"
+      ? (body.review_decisions as Record<string, unknown>)
+      : {}),
+  };
+  if (body.math_override === null) {
+    delete nextDecisions.math_override;
+  } else if (body.math_override && typeof body.math_override === "object") {
+    const ov = body.math_override as Record<string, unknown>;
+    nextDecisions.math_override = {
+      reason: String(ov.reason ?? ""),
+      note: typeof ov.note === "string" ? ov.note : null,
+      delta_accepted: Number(ov.delta_accepted ?? 0),
+      overridden_by: "test@example.com",
+      overridden_at: new Date().toISOString(),
+    };
+  }
+  hit.review_decisions = nextDecisions;
+  hit.revision = (hit.revision ?? 1) + 1;
+  return hit;
 }
 
 export class MockApiServer {
@@ -469,8 +773,7 @@ export class MockApiServer {
       const id = decodeURIComponent(path.slice("/tickets/".length));
       const hit = state.tickets.find((t) => t.id === id);
       if (!hit) return sendJson(res, 404, {});
-      Object.assign(hit, req.jsonBody(), { revision: (hit.revision ?? 1) + 1 });
-      return sendJson(res, 200, hit);
+      return sendJson(res, 200, applyTicketPatch(hit, req.jsonBody()));
     }
     if (path.startsWith("/tickets/") && method === "DELETE") {
       const id = decodeURIComponent(path.slice("/tickets/".length));
