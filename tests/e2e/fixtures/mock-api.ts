@@ -141,6 +141,8 @@ export interface MockApiState {
   jobs: MockReceiptJob[];
   vendorRules: MockVendorRule[];
   schemas: MockSchema[];
+  validResetTokens: string[];
+  linkedUploadDeleted: boolean;
   repeatSeedJobInList: boolean;
   sessionToken: string;
 }
@@ -379,6 +381,43 @@ export function createChunkedCompareTicket(id: string): MockTicket {
   };
 }
 
+export function createVerifiedUploadJob(
+  id: string,
+  overrides?: {
+    supermarket?: string;
+    total?: string;
+    date?: string;
+    currency?: string;
+  },
+): MockReceiptJob {
+  const total = overrides?.total ?? "40.00";
+  return {
+    id,
+    status: "saved",
+    parse_result: {
+      tickets: [
+        {
+          supermarket: overrides?.supermarket ?? "Libreria Norte",
+          date: overrides?.date ?? "2026-12-20",
+          total_amount: total,
+          currency: overrides?.currency ?? "USD",
+          tax_id: "123456789",
+          category: "Office Supplies",
+        },
+      ],
+      items: [
+        {
+          name: "Verified Item",
+          quantity: "1",
+          price: total,
+          total,
+        },
+      ],
+      adjustments: [],
+    },
+  };
+}
+
 export function createInitialSeed(): MockApiState {
   const baseTicket: MockTicket = {
     id: SEED_TICKET_ID,
@@ -436,6 +475,8 @@ export function createInitialSeed(): MockApiState {
       is_active: true,
     },
     inboundEmailLogs: [],
+    validResetTokens: ["valid-reset-token"],
+    linkedUploadDeleted: false,
     repeatSeedJobInList: true,
     sessionToken: DEFAULT_SESSION_TOKEN,
   };
@@ -617,6 +658,19 @@ export class MockApiServer {
       return sendJson(res, 200, { access_token: state.sessionToken });
     }
     if (path === "/auth/register" && method === "POST") {
+      return sendJson(res, 200, { ok: true });
+    }
+    if (path === "/auth/forgot-password" && method === "POST") {
+      return sendJson(res, 200, { ok: true });
+    }
+    if (path === "/auth/reset-password" && method === "POST") {
+      const body = req.jsonBody();
+      const token = typeof body.token === "string" ? body.token.trim() : "";
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!token || password.length < 6 || !state.validResetTokens.includes(token)) {
+        return sendJson(res, 400, { message: "Invalid or expired reset token." });
+      }
+      state.validResetTokens = state.validResetTokens.filter((t) => t !== token);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -814,13 +868,15 @@ export class MockApiServer {
     }
     if (path === "/receipt-uploads" && method === "GET") {
       const visible = state.jobs.filter(
-        (j) => j.duplicate_resolution !== "discarded",
+        (j) => !j.ticket_id && j.duplicate_resolution !== "discarded",
       );
       if (state.repeatSeedJobInList && visible[0]) {
         return sendJson(res, 200, [
           ...visible,
           visible[0],
-          { ...visible[0], id: SEED_UPLOAD_LINKED_ID },
+          ...(state.linkedUploadDeleted
+            ? []
+            : [{ ...visible[0], id: SEED_UPLOAD_LINKED_ID }]),
         ]);
       }
       return sendJson(res, 200, visible);
@@ -839,13 +895,61 @@ export class MockApiServer {
       path.endsWith("/save") &&
       method === "POST"
     ) {
+      const uploadId = decodeURIComponent(
+        path.slice("/receipt-uploads/".length, -"/save".length),
+      );
+      const job = state.jobs.find((j) => j.id === uploadId);
+      if (job?.ticket_id) {
+        return sendJson(res, 200, {
+          ticket_id: job.ticket_id,
+          already_saved: true,
+        });
+      }
+      const body = req.jsonBody();
+      const header = job?.parse_result?.tickets?.[0];
+      const newTicketId = `99999999-9999-4999-8999-${String(state.tickets.length + 1).padStart(12, "0")}`;
+      const baseTicket: MockTicket = {
+        id: newTicketId,
+        supermarket: header?.supermarket || "Saved Receipt",
+        date: header?.date || "2026-12-20",
+        total_amount: Number(header?.total_amount ?? 0),
+        currency: header?.currency || "ARS",
+        og_ticket_url: `receipt-upload:${uploadId}`,
+        receipt_upload_id: uploadId,
+        address: header?.address || "",
+        payment_method: header?.payment_method || "",
+        tax_id: header?.tax_id || "",
+        category: header?.category || "",
+        taxes: 0,
+        perceptions: 0,
+        review_status: "verified",
+        revision: 1,
+        discount: { desc_items: [], desc_total: 0 },
+        ticket_items: (job?.parse_result?.items ?? []).map((item) => ({
+          name: item.name || "Item",
+          quantity: Number(item.quantity ?? 1),
+          price: Number(item.price ?? 0),
+          total: Number(item.total ?? 0),
+        })),
+      };
+      if (Object.keys(body).length > 0) {
+        applyTicketPatch(baseTicket, body);
+      }
+      state.tickets.unshift(baseTicket);
+      if (job) {
+        job.ticket_id = newTicketId;
+      }
       return sendJson(res, 200, {
-        ticket_id: state.tickets[0]?.id ?? SEED_TICKET_ID,
+        ticket_id: newTicketId,
         already_saved: false,
       });
     }
     if (path.startsWith("/receipt-uploads/") && method === "DELETE") {
       const id = decodeURIComponent(path.slice("/receipt-uploads/".length));
+      if (id === SEED_UPLOAD_LINKED_ID) {
+        state.linkedUploadDeleted = true;
+        return sendJson(res, 200, { deleted: true, id });
+      }
       const idx = state.jobs.findIndex((j) => j.id === id);
       if (idx === -1) return sendJson(res, 404, {});
       state.jobs.splice(idx, 1);
