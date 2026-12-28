@@ -5,7 +5,6 @@ import "./globals.css";
 import Providers from "./providers";
 import { I18nProvider } from "@/lib/i18n";
 import { getSession } from "@/utils/auth";
-import { cookies } from "next/headers";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono" });
@@ -32,8 +31,6 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const cookieStore = await cookies();
-  const user_agent_id = cookieStore.get("user_agent_id")?.value;
   const { token, identity } = (await getSession()) ?? {};
   const sessionKey = token ? createHash("sha256").update(token).digest("hex") : "anonymous";
   const account = identity ? createHash("sha256").update(String(identity)).digest("hex") : sessionKey;
@@ -41,7 +38,7 @@ export default async function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} ${mono.variable}`}>
       <body className="font-sans">
-        <Providers key={sessionKey} user_agent_id={user_agent_id}>
+        <Providers key={sessionKey}>
           <I18nProvider account={account}>{children}</I18nProvider>
         </Providers>
       </body>

@@ -71,9 +71,6 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       }
       return route.abort();
     });
-    await page.route("**/api/user_agent_info", (route) =>
-      route.fulfill({ json: {} }),
-    );
     await provide(page);
   },
 });
