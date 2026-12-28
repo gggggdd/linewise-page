@@ -10,6 +10,7 @@ import {
   getInboxReturnHref,
   invalidateAccountDocuments,
   normalizeDocument,
+  resolveDuplicateUpload,
   saveUpload,
   useAllSavedDocuments,
   useDocument,
@@ -18,6 +19,7 @@ import {
 import { annotateExactDuplicates, getDocumentReviewReasons, inboxScopeKey } from "@/lib/inbox-query";
 import { evaluateDocumentMath } from "@/lib/math-reconciliation";
 import { useDestinations } from "@/lib/adapters/workspace";
+import { DESTINATIONS_ENABLED } from "@/lib/feature-flags";
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatQuantity } from "@/lib/format";
 import { MoneyCell } from "@/components/ui/MoneyCell";
@@ -118,6 +120,7 @@ export default function DocumentDetail({ id, diff }: { id: string; diff: boolean
     {isPending || processing ? <LoaderCircle className="mx-auto animate-spin text-link"/> : <ScanLine className="mx-auto"/>}
     <h1 className="font-semibold">{isPending ? s.loading : processing ? s.processing : data ? s.failed : s.unavailable}</h1>
     {processing && <p className="lw-muted">{s.background}</p>}
+    {data && <DuplicateResolutionBanner doc={data} backHref={backHref}/>}
     <div className="flex flex-wrap justify-center gap-2">
       <Link href={backHref} className="lw-btn">{s.back}</Link>
       {!isPending && !data && <button className="lw-primary" onClick={() => refetch()}>{s.retry}</button>}
@@ -136,6 +139,70 @@ export default function DocumentDetail({ id, diff }: { id: string; diff: boolean
     </div> : <p>{diffLookup.isPending ? s.loading : s.noDuplicate}</p>}
   </div>;
   return <Workbench doc={data} duplicate={!!other} backHref={backHref}/>;
+}
+
+function DuplicateResolutionBanner({ doc, backHref }: { doc: LineWiseDocument; backHref: string }) {
+  const s = useDocumentStrings();
+  const { account } = useI18n();
+  const client = useQueryClient();
+  const router = useRouter();
+  const untrackUploads = useUntrackUploads();
+  const [busy, setBusy] = useState<"keep_both" | "replace" | "discard" | null>(null);
+  const [failed, setFailed] = useState(false);
+  if (!doc.uploadId || doc.ticketId || doc.duplicateResolution !== "pending") return null;
+  const targetId = doc.duplicateOfTicketId || doc.duplicateOfUploadId;
+  const canReplace = Boolean(targetId) && (!doc.duplicateOfTicketId || doc.status !== "PROCESSING");
+  async function run(action: "keep_both" | "replace" | "discard") {
+    if (!doc.uploadId || busy) return;
+    setBusy(action);
+    setFailed(false);
+    try {
+      const result = await resolveDuplicateUpload(doc.uploadId, action);
+      if (action === "discard") {
+        untrackUploads([doc.uploadId]);
+      }
+      await invalidateAccountDocuments(client, account, result.ticket_id ?? doc.uploadId);
+      if (action === "discard") {
+        router.replace(backHref);
+      } else if (action === "replace" && result.ticket_id) {
+        router.replace(`/documents/${encodeURIComponent(result.ticket_id)}`);
+      }
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <div role="alert" className="lw-card flex flex-wrap items-center justify-between gap-3 border-[var(--status-warning-fg)]/40 bg-[var(--status-warning-bg)] p-4 text-xs text-[var(--status-warning-fg)]">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="font-semibold">{s.duplicatePendingTitle}</p>
+        <p>
+          {s.duplicatePendingHint}
+          {targetId && (
+            <> {" "}<Link className="underline" href={`/documents/${encodeURIComponent(targetId)}`}>{s.duplicateViewMatch}</Link></>
+          )}
+        </p>
+        {failed && <p className="font-semibold text-[var(--status-error-fg)]">{s.duplicateResolveError}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="lw-btn" disabled={Boolean(busy)} onClick={() => void run("keep_both")}>
+          {busy === "keep_both" && <LoaderCircle size={14} className="animate-spin"/>}
+          {s.duplicateKeepBoth}
+        </button>
+        {canReplace && (
+          <button type="button" className="lw-primary" disabled={Boolean(busy)} onClick={() => void run("replace")}>
+            {busy === "replace" && <LoaderCircle size={14} className="animate-spin"/>}
+            {s.duplicateReplace}
+          </button>
+        )}
+        <button type="button" className="lw-btn text-[var(--status-error-fg)]" disabled={Boolean(busy)} onClick={() => void run("discard")}>
+          {busy === "discard" && <LoaderCircle size={14} className="animate-spin"/>}
+          {s.duplicateDiscard}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function Workbench({ doc, duplicate, backHref }: { doc: LineWiseDocument; duplicate: boolean; backHref: string }) {
@@ -178,6 +245,7 @@ function Workbench({ doc, duplicate, backHref }: { doc: LineWiseDocument; duplic
         <DeveloperDrawer doc={doc}/>
       </div>
     </div>
+    <DuplicateResolutionBanner doc={doc} backHref={backHref}/>
     {showOriginal && originalDoc ? (
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="min-w-0 space-y-2">
@@ -356,10 +424,10 @@ function ReceiptSummary({ doc, edit, compare, duplicate }: {
         </div>)}
       </details>}
       {!compare && <div className="mt-5 space-y-2">
-        <h2 className="lw-muted text-[11px] font-semibold uppercase tracking-wider">{s.destinations}</h2>
+        {DESTINATIONS_ENABLED && <h2 className="lw-muted text-[11px] font-semibold uppercase tracking-wider">{s.destinations}</h2>}
         <div className="flex flex-wrap gap-2">
           <span className="lw-badge">{doc.ticketId && <Check size={14}/>}{doc.ticketId ? s.saved : s.unsaved}</span>
-          {(Object.keys(names) as (keyof typeof names)[]).filter(key => destinations[key]).map(key =>
+          {DESTINATIONS_ENABLED && (Object.keys(names) as (keyof typeof names)[]).filter(key => destinations[key]).map(key =>
             <Link key={key} href="/destinations" className="lw-badge">{names[key]} · {s.preview}</Link>)}
         </div>
       </div>}
