@@ -19,18 +19,31 @@ Cold-start reference for coding agents working in `luissimosa199/linewise-page`.
 - **Dev server:** `npm run dev`
 - **Lint:** `npm run lint`
 - **Build:** `npm run build`
-- **End-to-end smoke test:**
+- **Unit tests:** `npm run test:inbox` (`node --test scripts/inbox-query.test.mjs`).
+- **Playwright E2E test suite (`@playwright/test`):**
+  ```bash
+  npx playwright install --with-deps chromium
+  NEXT_PUBLIC_LINEWISE_APP_URL=http://127.0.0.1:43171 npm run build
+  npm run test:e2e
+  npm run test:e2e:smoke
+  npm run test:e2e -- tests/e2e/math-reconciliation.spec.ts
+  ```
+  Configured in `playwright.config.ts` with a resettable loopback mock API (`tests/e2e/fixtures/mock-api.ts`) on `127.0.0.1:43171` and Next.js on `127.0.0.1:43172`. Current specs in `tests/e2e/`: `smoke.spec.ts`, `math-reconciliation.spec.ts`, `auth-and-deletions.spec.ts`.
+- **Legacy workspace smoke script:**
   ```bash
   NEXT_PUBLIC_LINEWISE_APP_URL=http://127.0.0.1:43171 npm run build
   npm run test:workspace
   ```
-  `scripts/workspace-smoke.mjs` runs a loopback fixture API on `127.0.0.1:43171` and Next.js on `127.0.0.1:43172` via Playwright Chromium.
+  `scripts/workspace-smoke.mjs` runs a standalone loopback fixture API on `127.0.0.1:43171` and Next.js on `127.0.0.1:43172`.
 
 ## 2. Environment Variables
+
+See `.env.example` for local defaults.
 
 | Variable | Usage |
 | --- | --- |
 | `NEXT_PUBLIC_LINEWISE_APP_URL` | Base URL of `linewise-api` (no trailing slash). Required at build and runtime. |
+| `NEXT_PUBLIC_ENABLE_DESTINATIONS` | Optional feature flag (`"true"` to enable `/destinations` nav link, destination cards, and document summary badges via `src/lib/feature-flags.ts`; defaults to disabled). |
 | `PG_URI` | Legacy direct Postgres connection used only by `src/app/api/user_agent_info/route.ts`. |
 
 ## 3. Route & BFF Proxy Map
@@ -40,11 +53,11 @@ Cold-start reference for coding agents working in `luissimosa199/linewise-page`.
 - **Public & Auth:** `/` (landing & sample playground), `/login`, `/register`, `/forgot-password`, `/reset-password` (`src/utils/passwordReset.ts`).
 - **Workspace (`src/app/(workspace)/`):**
   - `/inbox` — server-paginated document inbox, upload modal (`U`), source/status/currency filters, bulk review & delete.
-  - `/documents/[id]` — summary-first receipt viewer, multi-page PDF pager, **Needs review** banner & field warnings, reconciliation editor, developer JSON drawer (`J`).
+  - `/documents/[id]` — summary-first receipt viewer, multi-page PDF pager, **Needs review** banner & field warnings, deterministic math reconciliation bar (never marks imputed or negative totals as Math Verified), manual override audit flow (`math_override`), regional Taxes & Percepciones drawer (`tax_lines`), chunk provenance tags, duplicate resolution banner (`keep_both` | `replace` | `discard`), reconciliation editor, developer JSON drawer (`J`).
   - `/analytics` — currency-separated spend breakdown and `.xlsx` / `.csv` exports (`analytics/export.ts`).
   - `/rules` — vendor & category memory rules CRUD (backed by `/api/vendor-rules`).
-  - `/channels` — live Resend inbound email config/allowlist/logs + simulated WhatsApp pairing.
-  - `/destinations` — simulated destination router & filename template builder.
+  - `/channels` — live **Gmail Inbox Mode** (`src/components/channels/gmail-inbox-card.tsx` — OAuth connect, label picker, manual sync, sync logs, disconnect) + live Resend inbound email config/allowlist/logs + simulated WhatsApp pairing.
+  - `/destinations` — simulated destination router & filename template builder, gated behind `NEXT_PUBLIC_ENABLE_DESTINATIONS=true` (`src/lib/feature-flags.ts`; renders a coming-soon placeholder when disabled).
   - `/developers/schemas` — live custom JSON Schema CRUD & dry-run validator (backed by `/api/schemas`).
   - `/developers/webhooks` — simulated webhook secret rotation & replay.
   - `/developers/api-keys` — simulated one-time API key creation.
@@ -55,13 +68,14 @@ Cold-start reference for coding agents working in `luissimosa199/linewise-page`.
 
 All workspace API calls go through Next.js Route Handlers that forward the session JWT to `NEXT_PUBLIC_LINEWISE_APP_URL`:
 
-- `src/app/api/receipt-uploads/**` -> `linewise-api` `/receipt-uploads` (multipart upload, list, detail, `/preview`, `/original`, `/save`, delete)
+- `src/app/api/receipt-uploads/**` -> `linewise-api` `/receipt-uploads` (multipart upload, list, detail, `/preview`, `/original`, `/save`, `/resolve-duplicate`, delete)
 - `src/app/api/tickets/route.ts`, `src/app/api/tickets/[id]/route.ts` -> `/tickets` & `/tickets/:id`
 - `src/app/api/items/route.ts` -> `/items`
 - `src/app/api/stats/route.ts` -> `/stats`
 - `src/app/api/vendor-rules/route.ts`, `[id]/route.ts`, `learn-from-ticket/[ticketId]/route.ts` -> `/vendor-rules`
 - `src/app/api/schemas/route.ts`, `[id]/route.ts`, `[id]/validate/route.ts` -> `/schemas`
 - `src/app/api/channels/email/config/route.ts`, `logs/route.ts` -> `/channels/email/*`
+- `src/app/api/channels/gmail/{oauth/start,config,labels,sync,logs,connection}/route.ts` -> `/channels/gmail/*`
 - `src/app/api/user_agent_info/route.ts` -> legacy direct `pg` handler (`PG_URI`)
 
 ## 4. Live vs. Simulated Boundary
@@ -69,17 +83,18 @@ All workspace API calls go through Next.js Route Handlers that forward the sessi
 | Surface | Backing Store |
 | --- | --- |
 | Auth & Password Reset | Live (`linewise-api` + Resend) |
-| Uploads, Multi-page PDFs, Previews, Delete | Live (`linewise-api` + S3) |
-| Reviewed Bill Edits & Original Extraction Diff | Live (`PATCH /api/tickets/[id]`) |
+| Uploads, Multi-page PDFs, Previews, Duplicate Resolution (`keep_both` / `replace` / `discard`), Delete | Live (`linewise-api` + S3) |
+| Reviewed Bill Edits, Regional Tax Lines, Math Override Audit & Original Extraction Diff | Live (`PATCH /api/tickets/[id]`) |
 | Vendor & Category Rules (`/rules`) | Live (`/api/vendor-rules`) |
 | Custom JSON Schemas (`/developers/schemas`) | Live (`/api/schemas`) |
 | Inbound Email Config & Logs (`/channels`) | Live (`/api/channels/email/*`) |
-| WhatsApp, Destinations, Webhooks, API Keys, Playground | Client-side simulation (`useLocal`) |
+| Gmail Inbox Mode (`/channels`) | Live (`/api/channels/gmail/*`) |
+| Destinations (`/destinations`, gated by `NEXT_PUBLIC_ENABLE_DESTINATIONS`), WhatsApp, Webhooks, API Keys, Playground | Client-side simulation (`useLocal`) |
 
 ## 5. UI, i18n & Coding Conventions
 
 - **Brand & visual system:** Follow `BRAND.md` strictly — achromatic surfaces (`#F8FAFC`/`#FFFFFF` light, `#09090B`/`#111114` dark), color reserved for semantic verification state (Emerald verified, Rose mismatch, Violet AI-imputed provenance, Amber warning/duplicate).
 - **Typography & numbers:** Use `tabular-nums` on all numeric/date cells and `JetBrains Mono` for code, JSON, and tax IDs. Always prefix 3-letter ISO-4217 currency codes and use the shared locale-aware decimal formatting helpers in the receipt editor.
-- **Bilingual (`EN`/`ES`):** Maintain parity for all new UI strings. Spanish uses neutral *tú* (never *vosotros* or *voseo*) and keeps developer terms (`Webhook`, `JSON`, `API Key`, `Endpoint`, `Payload`) in English.
+- **Bilingual (`EN`/`ES`):** Maintain parity for all new UI strings in `src/messages/en.json` and `src/messages/es.json`. Spanish uses neutral *tú* (never *vosotros* or *voseo*) and keeps developer terms (`Webhook`, `JSON`, `API Key`, `Endpoint`, `Payload`) in English.
 - **Data fetching:** Scope TanStack Query keys by account so switching accounts never leaks cached records; keep `refetchOnWindowFocus` aligned with inbox/document workflows.
-- **Branching:** Default production branch is `master`; integration branch is `staging`. Update `scripts/workspace-smoke.mjs` when changing core inbox, document, or proxy contracts.
+- **Branching & testing:** Default production branch is `master`; integration branch is `staging`. Update `tests/e2e/` specs (and `scripts/workspace-smoke.mjs` when applicable) whenever changing core inbox, document, auth, or proxy contracts.
