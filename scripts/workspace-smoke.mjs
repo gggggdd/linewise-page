@@ -73,6 +73,9 @@ const start = (server, port) => new Promise((r) => server.listen(port, "127.0.0.
       return send({});
     }
     if (path === "/profile") return send({ username: "test@example.com", userId: "test" });
+    if (path === "/channels/email/config" && req.method === "GET") return send({ id: "77777777-7777-4777-8777-777777777777", address: "test@in.linewise.app", local_part: "test", domain: "in.linewise.app", allow_any_sender: false, allowed_senders: ["test@example.com"], is_active: true });
+    if (path === "/channels/email/logs" && req.method === "GET") return send([]);
+    if (path === "/channels/gmail/config" && req.method === "GET") return send({ connected: false, status: "disconnected", mailbox_email: null, watch_label_id: null, watch_label_name: null, post_action: "keep", processed_label_id: null, processed_label_name: null, is_active: false, has_modify_scope: false, last_synced_at: null, last_error: null });
     if (path === "/vendor-rules" && req.method === "GET") return send(vendorRules);
     if (path === "/vendor-rules" && req.method === "POST") {
       const b = jsonBody();
@@ -210,7 +213,6 @@ const start = (server, port) => new Promise((r) => server.listen(port, "127.0.0.
         ? route.continue()
         : route.abort(),
     );
-    await page.route("**/api/user_agent_info", (route) => route.fulfill({ json: {} }));
     page.setDefaultTimeout(7000);
     const errors = [];
     page.on("pageerror", (e) => { console.error(page.url(), e.message); errors.push(e.message.slice(0, 200)); });

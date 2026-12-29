@@ -44,7 +44,6 @@ See `.env.example` for local defaults.
 | --- | --- |
 | `NEXT_PUBLIC_LINEWISE_APP_URL` | Base URL of `linewise-api` (no trailing slash). Required at build and runtime. |
 | `NEXT_PUBLIC_ENABLE_DESTINATIONS` | Optional feature flag (`"true"` to enable `/destinations` nav link, destination cards, and document summary badges via `src/lib/feature-flags.ts`; defaults to disabled). |
-| `PG_URI` | Legacy direct Postgres connection used only by `src/app/api/user_agent_info/route.ts`. |
 
 ## 3. Route & BFF Proxy Map
 
@@ -76,7 +75,6 @@ All workspace API calls go through Next.js Route Handlers that forward the sessi
 - `src/app/api/schemas/route.ts`, `[id]/route.ts`, `[id]/validate/route.ts` -> `/schemas`
 - `src/app/api/channels/email/config/route.ts`, `logs/route.ts` -> `/channels/email/*`
 - `src/app/api/channels/gmail/{oauth/start,config,labels,sync,logs,connection}/route.ts` -> `/channels/gmail/*`
-- `src/app/api/user_agent_info/route.ts` -> legacy direct `pg` handler (`PG_URI`)
 
 ## 4. Live vs. Simulated Boundary
 
