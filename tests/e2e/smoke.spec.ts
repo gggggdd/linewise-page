@@ -266,6 +266,7 @@ test("inbox URL state restores and unsaved workbench edits survive focus refetch
 
   await page.getByRole("button", { name: "Recalculate" }).click();
   await page.getByRole("button", { name: "Save changes" }).click();
+  await page.waitForURL((url) => !url.pathname.endsWith(SEED_JOB_ID));
   await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
   await page.reload();
   await page.getByRole("button", { name: "Edit", exact: true }).waitFor();

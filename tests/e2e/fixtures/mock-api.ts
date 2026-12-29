@@ -418,6 +418,60 @@ export function createVerifiedUploadJob(
   };
 }
 
+export function createPendingDuplicateJob(
+  id: string,
+  options: {
+    status?: "awaiting_parser" | "saved";
+    supermarket?: string;
+    total?: string;
+    currency?: string;
+    duplicateOfUploadId?: string | null;
+    duplicateOfTicketId?: string | null;
+    duplicateReason?: "exact_hash" | "perceptual_hash" | "composite_key";
+    duplicateDistance?: number | null;
+    duplicateResolution?: "pending" | "kept_both" | "replaced" | "discarded" | null;
+  } = {},
+): MockReceiptJob {
+  const status = options.status ?? "saved";
+  const total = options.total ?? "44.95";
+  return {
+    id,
+    status,
+    duplicate_of_upload_id: options.duplicateOfUploadId ?? null,
+    duplicate_of_ticket_id: options.duplicateOfTicketId ?? null,
+    duplicate_reason: options.duplicateReason ?? "perceptual_hash",
+    duplicate_distance: options.duplicateDistance ?? 2,
+    duplicate_resolution:
+      options.duplicateResolution === undefined
+        ? "pending"
+        : options.duplicateResolution,
+    parse_result:
+      status === "saved"
+        ? {
+            tickets: [
+              {
+                supermarket: options.supermarket ?? "Mercado Norte HD",
+                date: "2026-12-10",
+                total_amount: total,
+                currency: options.currency ?? "MXN",
+                tax_id: "30548083156",
+                category: "Groceries",
+              },
+            ],
+            items: [
+              {
+                name: "Cafe Premium",
+                quantity: "1",
+                price: total,
+                total,
+              },
+            ],
+            adjustments: [],
+          }
+        : null,
+  };
+}
+
 export function createInitialSeed(): MockApiState {
   const baseTicket: MockTicket = {
     id: SEED_TICKET_ID,
@@ -688,6 +742,22 @@ export class MockApiServer {
     if (path === "/channels/email/logs" && method === "GET") {
       return sendJson(res, 200, state.inboundEmailLogs);
     }
+    if (path === "/channels/gmail/config" && method === "GET") {
+      return sendJson(res, 200, {
+        connected: false,
+        status: "disconnected",
+        mailbox_email: null,
+        watch_label_id: null,
+        watch_label_name: null,
+        post_action: "keep",
+        processed_label_id: null,
+        processed_label_name: null,
+        is_active: false,
+        has_modify_scope: false,
+        last_synced_at: null,
+        last_error: null,
+      });
+    }
 
     if (path === "/profile" && method === "GET") {
       return sendJson(res, 200, { username: "test@example.com", userId: "test" });
@@ -889,6 +959,82 @@ export class MockApiServer {
       res.writeHead(200, { "Content-Type": "image/png" });
       res.end(SAMPLE_PNG_BYTES);
       return;
+    }
+    if (
+      path.startsWith("/receipt-uploads/") &&
+      path.endsWith("/resolve-duplicate") &&
+      method === "POST"
+    ) {
+      const uploadId = decodeURIComponent(
+        path.slice("/receipt-uploads/".length, -"/resolve-duplicate".length),
+      );
+      const job = state.jobs.find((j) => j.id === uploadId);
+      if (!job) return sendJson(res, 404, { message: "Upload not found" });
+      const action = String(req.jsonBody().action ?? "");
+      if (!["keep_both", "replace", "discard"].includes(action)) {
+        return sendJson(res, 400, { message: "Invalid duplicate action" });
+      }
+
+      if (action === "keep_both") {
+        job.duplicate_resolution = "kept_both";
+        return sendJson(res, 200, job);
+      }
+
+      if (action === "discard") {
+        job.duplicate_resolution = "discarded";
+        return sendJson(res, 200, job);
+      }
+
+      // action === "replace"
+      if (job.duplicate_of_ticket_id) {
+        if (job.status !== "saved" || !job.parse_result?.tickets?.[0]) {
+          return sendJson(res, 409, {
+            message: "Incoming upload must finish parsing before replacing a saved ticket.",
+          });
+        }
+        const targetTicket = state.tickets.find(
+          (t) => t.id === job.duplicate_of_ticket_id,
+        );
+        if (!targetTicket) {
+          return sendJson(res, 404, { message: "Matched ticket not found" });
+        }
+        const header = job.parse_result.tickets[0];
+        targetTicket.supermarket = header.supermarket || targetTicket.supermarket;
+        targetTicket.total_amount = Number(
+          header.total_amount ?? targetTicket.total_amount,
+        );
+        if (header.currency) targetTicket.currency = header.currency;
+        if (header.category) targetTicket.category = header.category;
+        targetTicket.og_ticket_url = `receipt-upload:${job.id}`;
+        targetTicket.receipt_upload_id = job.id;
+        targetTicket.discount = { desc_items: [], desc_total: 0 };
+        targetTicket.taxes = 0;
+        targetTicket.perceptions = 0;
+        targetTicket.review_status = "verified";
+        targetTicket.revision = (targetTicket.revision ?? 1) + 1;
+        targetTicket.ticket_items = (job.parse_result.items ?? []).map((item) => ({
+          name: item.name || "Item",
+          quantity: Number(item.quantity ?? 1),
+          price: Number(item.price ?? 0),
+          total: Number(item.total ?? 0),
+        }));
+        job.duplicate_resolution = "replaced";
+        job.ticket_id = targetTicket.id;
+        return sendJson(res, 200, { ...job, ticket_id: targetTicket.id });
+      }
+
+      if (job.duplicate_of_upload_id) {
+        const oldIdx = state.jobs.findIndex(
+          (j) => j.id === job.duplicate_of_upload_id,
+        );
+        if (oldIdx >= 0) {
+          state.jobs.splice(oldIdx, 1);
+        }
+        job.duplicate_resolution = "replaced";
+        return sendJson(res, 200, job);
+      }
+
+      return sendJson(res, 409, { message: "No matched duplicate target to replace" });
     }
     if (
       path.startsWith("/receipt-uploads/") &&

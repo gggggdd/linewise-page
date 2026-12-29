@@ -1,4 +1,4 @@
-# LineWise workspace
+# LineWise
 
 > **Chat-to-Webhook & ERP Document Router** — turn WhatsApp snaps, forwarded emails, and PDFs into math-verified line items in seconds.
 
@@ -10,19 +10,20 @@ Sign in (or register / reset your password via `/forgot-password` and `/reset-pa
 
 The inbox is server-paginated and combines saved tickets with all unfiled uploads, with account-scoped TanStack Query caching and focus refresh. Use **J**, **K**, **X**, and **Enter** to navigate, select, and open documents, or run single and bulk review/delete actions directly from the inbox. **Ctrl/Cmd+K** opens the command palette in English and Spanish.
 
-Verified documents open at `/documents/[id]` in a read-only summary. Documents with validation or math warnings display a **Needs review** banner and field-level warnings. **Edit** opens the reconciliation editor (with standardized locale decimal formatting and LLM-suggested default categories on unfiled drafts), and **J** opens the developer drawer.
+Verified documents open at `/documents/[id]` in a read-only summary. Documents with validation or math warnings display a **Needs review** banner, deterministic math reconciliation bar (imputed or negative totals are never marked Math Verified), and field-level warnings. **Edit** opens the reconciliation editor (with standardized locale decimal formatting, manual override audit notes, regional Taxes & Percepciones drawer, chunk provenance tags, and LLM-suggested default categories on unfiled drafts), **J** opens the developer drawer, and flagged duplicates can be resolved inline via **Keep both**, **Replace existing**, or **Discard**.
 
 ### Live vs. simulated features
 
 - **Persisted to PostgreSQL via `linewise-api`:**
   - Authentication, registration, and self-serve password reset (`/login`, `/register`, `/forgot-password`, `/reset-password`).
-  - Document uploads, display WebP / multi-page PDF previews, and single/bulk deletion.
-  - Reviewed bill edits and original extraction comparison (`PATCH /api/tickets/[id]`).
+  - Document uploads, display WebP / multi-page PDF previews, duplicate resolution (`keep_both` / `replace` / `discard`), and single/bulk deletion.
+  - Reviewed bill edits, regional tax lines, math override audit trail, and original extraction comparison (`PATCH /api/tickets/[id]`).
   - Vendor & category memory rules (`/rules` -> `/api/vendor-rules`).
   - Custom JSON Schemas (`/developers/schemas` -> `/api/schemas`).
   - Inbound email forwarding config, sender allowlist, and live ingestion logs (`/channels` -> `/api/channels/email/*`).
+  - Gmail Inbox Mode OAuth connect, label watcher, manual sync, and sync logs (`/channels` -> `/api/channels/gmail/*`).
 - **Client-side simulations (demo data only):**
-  - WhatsApp sender pairing (`/channels`), Destinations (`/destinations`), Webhooks (`/developers/webhooks`), API Keys (`/developers/api-keys`), and the public Playground (`/`).
+  - WhatsApp sender pairing (`/channels`), Destinations (`/destinations`, gated off by default via `NEXT_PUBLIC_ENABLE_DESTINATIONS`), Webhooks (`/developers/webhooks`), API Keys (`/developers/api-keys`), and the public Playground (`/`).
 
 Choose the display language (`EN`/`ES`) and theme in the header; regional number/date formats live independently under `/settings/account`. `/analytics` separates saved spend by currency (legacy receipts without currency default to `ARS`). Excel (`.xlsx`) exports contain numeric amounts; CSV uses UTF-8 with BOM and a comma for `US`/`MX` or a semicolon for other supported regions.
 
@@ -38,10 +39,10 @@ nvm use 24.22.3
 npm ci
 ```
 
-Configure `.env.local`:
+Configure `.env.local` (see `.env.example`):
 
 - `NEXT_PUBLIC_LINEWISE_APP_URL` — base URL of `linewise-api` without a trailing slash (also required in deployment environments before `npm run build`).
-- `PG_URI` — optional PostgreSQL connection string used only by the legacy `/api/user_agent_info` route.
+- `NEXT_PUBLIC_ENABLE_DESTINATIONS` — optional feature flag (`true` to show `/destinations` cards and nav item; defaults to disabled).
 
 Run the development server:
 
@@ -53,7 +54,7 @@ For browser verification, install Chromium with `npx playwright install chromium
 
 ### Playwright E2E tests
 
-`@playwright/test` lives in `tests/e2e/` with a resettable loopback stub API (`tests/e2e/fixtures/mock-api.ts`) and failure traces/screenshots configured in `playwright.config.ts`:
+`@playwright/test` lives in `tests/e2e/` (`smoke.spec.ts`, `math-reconciliation.spec.ts`, `auth-and-deletions.spec.ts`) with a resettable loopback stub API (`tests/e2e/fixtures/mock-api.ts`) and failure traces/screenshots configured in `playwright.config.ts`:
 
 ```bash
 # One-time Chromium + OS dependency install (tested on Ubuntu 26.04 resolute;
@@ -63,6 +64,7 @@ npx playwright install --with-deps chromium
 # Build against the loopback mock API port, then run all specs or a single spec
 NEXT_PUBLIC_LINEWISE_APP_URL=http://127.0.0.1:43171 npm run build
 npm run test:e2e
+npm run test:e2e:smoke
 npm run test:e2e -- tests/e2e/smoke.spec.ts
 ```
 
@@ -70,9 +72,9 @@ Set `NEXT_PUBLIC_ENABLE_DESTINATIONS=true` when explicitly verifying the gated `
 
 ## Guía rápida
 
-Abre la bandeja (`/inbox`) y pulsa **U** para subir recibos, facturas PDF multipágina o archivos ZIP. Si el total y los campos coinciden, verás un resumen verificado; si hay diferencias o advertencias, aparecerá el aviso de **Requiere revisión** para editarlo en el reconciliador.
+Abre la bandeja (`/inbox`) y pulsa **U** para subir recibos, facturas PDF multipágina o archivos ZIP. Si el total y los campos coinciden, verás un resumen verificado; si hay diferencias o advertencias, aparecerá el aviso de **Requiere revisión** para editarlo en el reconciliador (incluyendo desglose de impuestos regionales y registro de excepciones).
 
-Las ediciones de recibos, las reglas de proveedores, los esquemas personalizados y la configuración de correo entrante se guardan en tu cuenta a través de `linewise-api`, conservando la extracción original para comparación. WhatsApp, Destinos, Webhooks y API Keys siguen en modo simulación.
+Las ediciones de recibos, la resolución de duplicados, las reglas de proveedores, los esquemas personalizados, el correo entrante y el **Modo bandeja de Gmail** se guardan en tu cuenta a través de `linewise-api`, conservando la extracción original para comparación. WhatsApp, Destinos (deshabilitado por defecto), Webhooks y API Keys siguen en modo simulación.
 
 Elige el idioma en la barra superior y el formato regional en `/settings/account`. En `/analytics` puedes exportar tus recibos a Excel o CSV con importes separados por moneda.
 
