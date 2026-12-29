@@ -1,19 +1,24 @@
 import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   FileText,
   ImageOff,
+  LoaderCircle,
+  Mail,
   Maximize,
   Minus,
   Plus,
 } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import type { LineWiseDocument } from "@/types/linewise";
 import { useDocumentStrings } from "./strings";
 
 export default function ReceiptViewer({ doc }: { doc: LineWiseDocument }) {
   const s = useDocumentStrings();
+  const { account } = useI18n();
   const [zoom, setZoom] = useState(100);
   const [original, setOriginal] = useState(false);
   const [pageState, setPageState] = useState<{ docId: string; page: number }>({
@@ -28,6 +33,60 @@ export default function ReceiptViewer({ doc }: { doc: LineWiseDocument }) {
   const currentPage =
     pageState.docId === doc.id ? Math.min(pageCount, Math.max(1, pageState.page)) : 1;
   const isPdf = doc.sourceContentType === "application/pdf";
+  const isTextEmail =
+    doc.sourceContentType === "text/markdown" || doc.sourceContentType === "text/plain";
+
+  const emailTextQuery = useQuery<string>({
+    queryKey: ["receipt-email-body", account, doc.originalUrl],
+    enabled: isTextEmail && Boolean(doc.originalUrl),
+    queryFn: async () => {
+      const res = await fetch(doc.originalUrl!, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      return res.text();
+    },
+    retry: 1,
+  });
+
+  if (isTextEmail) {
+    return (
+      <section className="lw-card min-w-0 overflow-hidden self-start lg:sticky lg:top-20">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b p-2.5">
+          <div className="flex items-center gap-2 text-xs font-semibold">
+            <Mail size={15} />
+            {s.emailBody}
+          </div>
+          {doc.originalUrl && (
+            <a
+              href={doc.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="lw-btn text-xs"
+            >
+              <ExternalLink size={14} />
+              {s.openRaw}
+            </a>
+          )}
+        </div>
+        <div className="h-[44vh] overflow-auto overscroll-contain bg-muted p-4 lg:h-[calc(100dvh-11rem)]">
+          {emailTextQuery.isPending ? (
+            <p className="lw-muted flex items-center gap-2 text-xs" role="status">
+              <LoaderCircle size={14} className="animate-spin" />
+              {s.loadingEmail}
+            </p>
+          ) : emailTextQuery.isError || !emailTextQuery.data ? (
+            <div className="lw-muted flex h-full flex-col items-center justify-center gap-2 text-xs">
+              <FileText size={24} />
+              <span>{s.emailUnavailable}</span>
+            </div>
+          ) : (
+            <pre className="whitespace-pre-wrap break-words rounded-lg border bg-card p-4 font-mono text-xs leading-relaxed">
+              {emailTextQuery.data}
+            </pre>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   const pagedPreviewUrl = doc.previewUrl
     ? currentPage > 1
