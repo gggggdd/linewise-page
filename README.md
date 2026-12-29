@@ -41,7 +41,6 @@ npm ci
 Configure `.env.local`:
 
 - `NEXT_PUBLIC_LINEWISE_APP_URL` — base URL of `linewise-api` without a trailing slash (also required in deployment environments before `npm run build`).
-- `PG_URI` — optional PostgreSQL connection string used only by the legacy `/api/user_agent_info` route.
 
 Run the development server:
 

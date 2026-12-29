@@ -31,7 +31,6 @@ Cold-start reference for coding agents working in `luissimosa199/linewise-page`.
 | Variable | Usage |
 | --- | --- |
 | `NEXT_PUBLIC_LINEWISE_APP_URL` | Base URL of `linewise-api` (no trailing slash). Required at build and runtime. |
-| `PG_URI` | Legacy direct Postgres connection used only by `src/app/api/user_agent_info/route.ts`. |
 
 ## 3. Route & BFF Proxy Map
 
@@ -62,7 +61,6 @@ All workspace API calls go through Next.js Route Handlers that forward the sessi
 - `src/app/api/vendor-rules/route.ts`, `[id]/route.ts`, `learn-from-ticket/[ticketId]/route.ts` -> `/vendor-rules`
 - `src/app/api/schemas/route.ts`, `[id]/route.ts`, `[id]/validate/route.ts` -> `/schemas`
 - `src/app/api/channels/email/config/route.ts`, `logs/route.ts` -> `/channels/email/*`
-- `src/app/api/user_agent_info/route.ts` -> legacy direct `pg` handler (`PG_URI`)
 
 ## 4. Live vs. Simulated Boundary
 

@@ -688,6 +688,22 @@ export class MockApiServer {
     if (path === "/channels/email/logs" && method === "GET") {
       return sendJson(res, 200, state.inboundEmailLogs);
     }
+    if (path === "/channels/gmail/config" && method === "GET") {
+      return sendJson(res, 200, {
+        connected: false,
+        status: "disconnected",
+        mailbox_email: null,
+        watch_label_id: null,
+        watch_label_name: null,
+        post_action: "keep",
+        processed_label_id: null,
+        processed_label_name: null,
+        is_active: false,
+        has_modify_scope: false,
+        last_synced_at: null,
+        last_error: null,
+      });
+    }
 
     if (path === "/profile" && method === "GET") {
       return sendJson(res, 200, { username: "test@example.com", userId: "test" });
