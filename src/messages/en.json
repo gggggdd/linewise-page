@@ -65,6 +65,9 @@
     "clear": "Clear selection",
     "save": "Save verified",
     "saveError": "Some receipts could not be saved. Retry to continue.",
+    "reprocess": "Reprocess",
+    "reprocessing": "Reprocessing…",
+    "reprocessError": "Some documents could not be queued for reprocessing. Try again.",
     "delete": "Delete",
     "confirmDelete": "Confirm delete",
     "deleting": "Deleting…",
@@ -240,7 +243,10 @@
     "duplicateKeepBoth": "Keep both",
     "duplicateReplace": "Replace existing",
     "duplicateDiscard": "Discard",
-    "duplicateResolveError": "Could not resolve duplicate. Try again."
+    "duplicateResolveError": "Could not resolve duplicate. Try again.",
+    "reprocess": "Reprocess",
+    "reprocessing": "Reprocessing…",
+    "reprocessError": "Could not queue receipt for reprocessing. Try again."
   },
   "business": {
     "name": "Name",

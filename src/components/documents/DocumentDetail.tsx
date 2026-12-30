@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Camera, Check, GitCompareArrows, Layers, LoaderCircle, Pencil, ScanLine, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, Check, GitCompareArrows, Layers, LoaderCircle, Pencil, RotateCcw, ScanLine, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   deleteDocument,
   getInboxReturnHref,
   invalidateAccountDocuments,
   normalizeDocument,
+  reprocessUpload,
   resolveDuplicateUpload,
   saveUpload,
   useAllSavedDocuments,
@@ -30,6 +31,45 @@ import ReceiptViewer from "./ReceiptViewer";
 import DeveloperDrawer from "./DeveloperDrawer";
 import Editor, { reviewReasonText } from "./Editor";
 import { useDocumentStrings } from "./strings";
+
+function ReprocessDocumentButton({ doc, primary = false }: { doc: LineWiseDocument; primary?: boolean }) {
+  const s = useDocumentStrings();
+  const { account } = useI18n();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  if (!doc.uploadId || doc.ticketId || doc.status === "PROCESSING") return null;
+
+  async function run() {
+    if (!doc.uploadId || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await reprocessUpload(doc.uploadId);
+      await invalidateAccountDocuments(client, account, doc.uploadId);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={busy}
+        className={primary ? "lw-primary" : "lw-btn"}
+        onClick={() => void run()}
+      >
+        {busy ? <LoaderCircle size={15} className="animate-spin"/> : <RotateCcw size={15}/>}
+        {busy ? s.reprocessing : s.reprocess}
+      </button>
+      {failed && <span role="alert" className="text-xs text-[var(--status-error-fg)]">{s.reprocessError}</span>}
+    </div>
+  );
+}
 
 function DeleteDocumentButton({ doc, backHref }: { doc: LineWiseDocument; backHref: string }) {
   const s = useDocumentStrings();
@@ -124,7 +164,8 @@ export default function DocumentDetail({ id, diff }: { id: string; diff: boolean
     <div className="flex flex-wrap justify-center gap-2">
       <Link href={backHref} className="lw-btn">{s.back}</Link>
       {!isPending && !data && <button className="lw-primary" onClick={() => refetch()}>{s.retry}</button>}
-      {data && !processing && <Link href="/inbox?upload=true" className="lw-primary">{s.scan}</Link>}
+      {data && !processing && <ReprocessDocumentButton doc={data} primary/>}
+      {data && !processing && <Link href="/inbox?upload=true" className={data.uploadId && !data.ticketId ? "lw-btn" : "lw-primary"}>{s.scan}</Link>}
       {data && <DeleteDocumentButton doc={data} backHref={backHref}/>}
     </div>
   </div>;
@@ -241,6 +282,7 @@ function Workbench({ doc, duplicate, backHref }: { doc: LineWiseDocument; duplic
           </button>
         )}
         {duplicate && <Link className="lw-btn" href={`/documents/${doc.id}?view=diff`}><GitCompareArrows size={15}/>{s.compare}</Link>}
+        <ReprocessDocumentButton doc={doc}/>
         <DeleteDocumentButton doc={doc} backHref={backHref}/>
         <DeveloperDrawer doc={doc}/>
       </div>

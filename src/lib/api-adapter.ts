@@ -283,6 +283,15 @@ export async function resolveDuplicateUpload(
   return response;
 }
 
+export async function reprocessUpload(id: string) {
+  const response = await request<ReceiptStatus>(
+    `/api/receipt-uploads/${encodeURIComponent(id)}/reprocess`,
+    { method: "POST" },
+  );
+  if (!response?.id) throw new Error("Failed to reprocess upload");
+  return response;
+}
+
 export async function saveUpload(id: string, doc?: LineWiseDocument, idempotencyKey?: string) {
   const response = await request<{ ticket_id: string; already_saved: boolean }>(
     `/api/receipt-uploads/${encodeURIComponent(id)}/save`,

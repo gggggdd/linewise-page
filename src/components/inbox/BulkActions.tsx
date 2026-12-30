@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Download, LoaderCircle, Save, Trash2, X } from "lucide-react";
+import { Download, LoaderCircle, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   deleteDocument,
   invalidateAccountDocuments,
+  reprocessUpload,
   saveUpload,
   useUntrackUploads,
 } from "@/lib/api-adapter";
@@ -40,11 +41,37 @@ export function BulkActions({ docs, clear }: { docs: LineWiseDocument[]; clear: 
   const client = useQueryClient();
   const untrackUploads = useUntrackUploads();
   const [saving, setSaving] = useState(false);
+  const [reprocessing, setReprocessing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [error, setError] = useState<"save" | "delete" | null>(null);
+  const [error, setError] = useState<"save" | "reprocess" | "delete" | null>(null);
   const eligible = docs.filter(doc => doc.uploadId && !doc.synced && doc.status === "VERIFIED");
-  const busy = saving || deleting;
+  const reprocessable = docs.filter(doc => doc.uploadId && !doc.ticketId && doc.status !== "PROCESSING");
+  const busy = saving || reprocessing || deleting;
+
+  async function reprocessSelected() {
+    setReprocessing(true);
+    setConfirmDelete(false);
+    setError(null);
+    let failed = false;
+    try {
+      for (const doc of reprocessable) {
+        try {
+          await reprocessUpload(doc.uploadId!);
+        } catch {
+          failed = true;
+        }
+      }
+      if (failed) {
+        setError("reprocess");
+      } else {
+        clear();
+      }
+    } finally {
+      await invalidateAccountDocuments(client, account);
+      setReprocessing(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -92,6 +119,12 @@ export function BulkActions({ docs, clear }: { docs: LineWiseDocument[]; clear: 
   return <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-3">
     <span className="mr-auto text-xs font-semibold tabular-nums">{m.selected} · {docs.length}</span>
     <button type="button" className="lw-btn" disabled={busy} onClick={() => exportDocumentsCsv(docs, locale, m)}><Download size={15}/>{m.download}</button>
+    {!!reprocessable.length && (
+      <button type="button" className="lw-btn" disabled={busy} onClick={() => void reprocessSelected()}>
+        {reprocessing ? <LoaderCircle size={15} className="animate-spin"/> : <RotateCcw size={15}/>}
+        {reprocessing ? m.reprocessing : `${m.reprocess} (${reprocessable.length})`}
+      </button>
+    )}
     {!!eligible.length && <button type="button" className="lw-primary" disabled={busy} onClick={save}><Save size={15}/>{m.save} ({eligible.length})</button>}
     {confirmDelete ? (
       <>
@@ -123,6 +156,6 @@ export function BulkActions({ docs, clear }: { docs: LineWiseDocument[]; clear: 
       </button>
     )}
     <button type="button" aria-label={m.clear} className="rounded-lg p-2 hover:bg-card" disabled={busy} onClick={() => { setConfirmDelete(false); clear(); }}><X size={16}/></button>
-    {error && <p role="alert" className="w-full text-[var(--status-error-fg)]">{error === "delete" ? m.deleteError : m.saveError}</p>}
+    {error && <p role="alert" className="w-full text-[var(--status-error-fg)]">{error === "delete" ? m.deleteError : error === "reprocess" ? m.reprocessError : m.saveError}</p>}
   </div>;
 }

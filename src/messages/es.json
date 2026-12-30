@@ -65,6 +65,9 @@
     "clear": "Quitar selección",
     "save": "Guardar verificados",
     "saveError": "No se pudieron guardar algunos recibos. Reintenta para continuar.",
+    "reprocess": "Reprocesar",
+    "reprocessing": "Reprocesando…",
+    "reprocessError": "No se pudieron poner en cola algunos documentos para reprocesar. Inténtalo de nuevo.",
     "delete": "Eliminar",
     "confirmDelete": "Confirmar eliminación",
     "deleting": "Eliminando…",
@@ -240,7 +243,10 @@
     "duplicateKeepBoth": "Conservar ambos",
     "duplicateReplace": "Reemplazar existente",
     "duplicateDiscard": "Descartar",
-    "duplicateResolveError": "No se pudo resolver el duplicado. Inténtalo de nuevo."
+    "duplicateResolveError": "No se pudo resolver el duplicado. Inténtalo de nuevo.",
+    "reprocess": "Reprocesar",
+    "reprocessing": "Reprocesando…",
+    "reprocessError": "No se pudo poner el recibo en cola para reprocesar. Inténtalo de nuevo."
   },
   "business": {
     "name": "Nombre",
