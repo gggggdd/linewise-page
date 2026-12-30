@@ -13,7 +13,7 @@ export async function GET(
 
   try {
     const response = await fetch(
-      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${id}`,
+      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${encodeURIComponent(id)}`,
       {
         cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
@@ -39,7 +39,7 @@ export async function PATCH(
   try {
     const body = await request.text();
     const response = await fetch(
-      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${id}`,
+      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${encodeURIComponent(id)}`,
       {
         method: "PATCH",
         cache: "no-store",
@@ -69,7 +69,7 @@ export async function DELETE(
 
   try {
     const response = await fetch(
-      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${id}`,
+      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${encodeURIComponent(id)}`,
       {
         method: "DELETE",
         cache: "no-store",

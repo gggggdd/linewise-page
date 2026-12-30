@@ -14,7 +14,7 @@ export async function POST(
   try {
     const body = await request.text();
     const response = await fetch(
-      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${id}/validate`,
+      `${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/schemas/${encodeURIComponent(id)}/validate`,
       {
         method: "POST",
         cache: "no-store",

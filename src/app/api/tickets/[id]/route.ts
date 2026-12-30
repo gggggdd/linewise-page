@@ -10,7 +10,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return Response.json(null, { status: 404 });
   }
   try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/tickets/${id}`, {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/tickets/${encodeURIComponent(id)}`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
@@ -38,7 +38,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   try {
     const body = await request.text();
-    const response = await fetch(`${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/tickets/${id}`, {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/tickets/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers,
       body,
@@ -60,7 +60,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     return Response.json(null, { status: 404 });
   }
   try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/tickets/${id}`, {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_LINEWISE_APP_URL}/tickets/${encodeURIComponent(id)}`, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
