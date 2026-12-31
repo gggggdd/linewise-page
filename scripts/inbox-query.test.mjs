@@ -48,6 +48,7 @@ function makeDoc(overrides = {}) {
     id,
     ticketId: "ticketId" in overrides ? overrides.ticketId : id,
     uploadId: overrides.uploadId,
+    sourceChannel: overrides.sourceChannel,
     vendor: overrides.vendor ?? "Mercado Norte",
     date: overrides.date ?? "2026-12-10T12:00:00.000Z",
     address: overrides.address ?? "Centro",
@@ -104,7 +105,7 @@ describe("URL search param round-trip", () => {
       limit: 50,
       q: "cafe",
       status: "needs_review",
-      source: "photo",
+      source: "upload",
       currency: "USD",
       sort: "total_asc",
     };
@@ -115,13 +116,52 @@ describe("URL search param round-trip", () => {
     const apiUrl = buildTicketsApiUrl(parsed);
     assert.equal(
       apiUrl,
-      "/api/tickets?page=3&limit=50&q=cafe&status=needs_review&source=photo&currency=USD&sort=total_asc",
+      "/api/tickets?page=3&limit=50&q=cafe&status=needs_review&source=upload&currency=USD&sort=total_asc",
     );
   });
 
   it("omits default values for a clean /inbox URL", () => {
     assert.equal(serializeInboxSearchParams(DEFAULT_INBOX_STATE), "/inbox");
     assert.deepEqual(parseInboxSearchParams(new URLSearchParams()), DEFAULT_INBOX_STATE);
+  });
+});
+
+describe("receipt sources", () => {
+  it("round-trips each channel and forwards it to the ticket API", () => {
+    for (const source of ["upload", "gmail", "inbound_email", "ticket"]) {
+      const href = serializeInboxSearchParams({ source });
+      assert.equal(href, `/inbox?source=${source}`);
+      const state = parseInboxSearchParams(new URL(href, "http://localhost").searchParams);
+      assert.equal(state.source, source);
+      assert.equal(buildTicketsApiUrl(state), `/api/tickets?page=1&limit=20&source=${source}`);
+    }
+    assert.equal(parseInboxSearchParams({ source: "unknown" }).source, "");
+  });
+
+  it("maps a bookmarked photo filter to the Upload option", () => {
+    const state = parseInboxSearchParams(new URLSearchParams("source=photo"));
+    assert.equal(state.source, "upload");
+    assert.equal(serializeInboxSearchParams(state), "/inbox?source=upload");
+  });
+
+  it("filters saved receipts and drafts by channel, with a fallback for older records", () => {
+    const tickets = [
+      makeDoc({ id: "imported" }),
+      makeDoc({ id: "saved", uploadId: "a" }),
+      makeDoc({ id: "gmail", uploadId: "b", sourceChannel: "gmail" }),
+    ];
+    const uploads = [
+      makeDoc({ id: "draft", ticketId: undefined, uploadId: "draft" }),
+      makeDoc({ id: "email", ticketId: undefined, uploadId: "email", sourceChannel: "inbound_email" }),
+    ];
+    const ids = (source) => mergeInboxPage({
+      tickets, uploads, page: 1, state: parseInboxSearchParams({ source }),
+    }).map((doc) => doc.id);
+    assert.deepEqual(ids("upload"), ["draft", "saved"]);
+    assert.deepEqual(ids("photo"), ["draft", "saved"]);
+    assert.deepEqual(ids("gmail"), ["gmail"]);
+    assert.deepEqual(ids("inbound_email"), ["email"]);
+    assert.deepEqual(ids("ticket"), ["imported"]);
   });
 });
 

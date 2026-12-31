@@ -63,6 +63,7 @@ export interface MockTicket {
 
 export interface MockReceiptJob {
   id: string;
+  source_channel?: "upload" | "gmail" | "inbound_email";
   status: "uploading" | "awaiting_parser" | "processing" | "saved" | "failed";
   content_type?: string;
   parse_error?: string | null;

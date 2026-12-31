@@ -76,9 +76,12 @@ export interface Adjustment {
 
 export type DocumentStatus = "VERIFIED" | "NEEDS_REVIEW" | "PROCESSING" | "FAILED" | "DUPLICATE";
 
+export type ReceiptSource = "upload" | "gmail" | "inbound_email";
+
 export interface LineWiseDocument {
   id: string;
   uploadId?: string;
+  sourceChannel?: ReceiptSource | "ticket";
   ticketId?: string;
   originalUrl?: string;
   previewUrl?: string;
@@ -118,6 +121,7 @@ export interface LineWiseDocument {
 type Field = string | null;
 export interface ReceiptStatus {
   id: string;
+  source_channel?: ReceiptSource;
   status: "uploading" | "awaiting_parser" | "processing" | "saved" | "failed";
   content_type?: string;
   parse_error?: Field;

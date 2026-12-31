@@ -7,6 +7,7 @@ import { MoneyCell } from "@/components/ui/MoneyCell";
 import { StatusBadge } from "@/components/ui/status-badges";
 import { evaluateDocumentMath } from "@/lib/math-reconciliation";
 import { formatDate } from "@/lib/format";
+import { documentSource } from "@/lib/inbox-query";
 import { useI18n } from "@/lib/i18n";
 import type { LineWiseDocument } from "@/types/linewise";
 import { useInboxMessages } from "./messages";
@@ -74,7 +75,7 @@ export function DocumentRows({ rows, cursor, selected, toggle, matches }: Props)
           </td>
           <td className="col-span-2 min-w-0 [overflow-wrap:anywhere] lg:p-3">
             <Link href={href} prefetch={false} className="font-semibold hover:text-link hover:underline">{name}</Link>
-            <p className="lw-muted mt-0.5 text-xs">{doc.uploadId ? m.photo : m.ticket}{match && <> · {match}</>}</p>
+            <p className="lw-muted mt-0.5 text-xs">{m[documentSource(doc)]}{match && <> · {match}</>}</p>
           </td>
           <td className="lw-muted col-start-3 row-start-2 text-right text-xs tabular-nums lg:p-3"><time>{formatDate(doc.date, locale)}</time></td>
           <td className="col-span-2 col-start-1 row-start-2 text-right text-base font-semibold lg:p-3 lg:text-[13px]">

@@ -73,6 +73,40 @@ test("register, login, deduplicated inbox rows, and authenticated proxies", asyn
   expect(consoleErrors).toEqual([]);
 });
 
+test("inbox sources distinguish saved receipts and unfiled email in both languages", async ({
+  page,
+  mockApi,
+}) => {
+  mockApi.state.tickets[0].provenance = { source_channel: "gmail" };
+  mockApi.state.jobs[0].source_channel = "inbound_email";
+  await loginAsTestUser(page);
+
+  const row = (id: string) => page.locator(`tr[data-document="${id}"]`);
+  await expect(row(SEED_TICKET_ID)).toContainText("Gmail");
+  await expect(row(SEED_JOB_ID)).toContainText("Email");
+  await expect(row(SEED_TICKET_USD_ID)).toContainText("Imported ticket");
+  const source = page.getByRole("combobox", { name: "All sources" });
+  await expect(source.locator("option")).toHaveText([
+    "All sources", "Upload", "Gmail", "Email", "Imported ticket",
+  ]);
+  for (const [channel, id] of [["gmail", SEED_TICKET_ID], ["inbound_email", SEED_JOB_ID]]) {
+    await source.selectOption(channel);
+    await expect(page).toHaveURL(`/inbox?source=${channel}`);
+    await expect.poll(() => mockApi.requests.some(
+      (req) => req.path === "/tickets" && req.url.includes(`source=${channel}`),
+    )).toBe(true);
+    await expect(page.locator("tr[data-document]")).toHaveCount(1);
+    await expect(row(id)).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "ES", exact: true }).first().click();
+  await expect(row(SEED_JOB_ID)).toContainText("Correo");
+  const translated = page.getByRole("combobox", { name: "Todos los orígenes" });
+  await expect(translated.locator("option")).toHaveText([
+    "Todos los orígenes", "Carga", "Gmail", "Correo", "Recibo importado",
+  ]);
+});
+
 test("document detail summary, original viewer, JSON drawer, edit mode, command palette, and ES/EN toggle", async ({
   page,
   consoleErrors,

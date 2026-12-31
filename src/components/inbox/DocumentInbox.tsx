@@ -22,6 +22,7 @@ import {
 import {
   ALLOWED_INBOX_LIMITS,
   INBOX_SORTS,
+  INBOX_SOURCES,
   INBOX_TABS,
   parseInboxSearchParams,
   serializeInboxSearchParams,
@@ -318,8 +319,9 @@ export function DocumentInbox() {
                 onChange={(event) => updateState({ source: event.target.value as InboxSource })}
               >
                 <option value="">{m.source}</option>
-                <option value="photo">{m.photo}</option>
-                <option value="ticket">{m.ticket}</option>
+                {INBOX_SOURCES.map((source) => (
+                  <option key={source} value={source}>{m[source]}</option>
+                ))}
               </select>
               <select
                 className="lw-input grow text-xs sm:grow-0"

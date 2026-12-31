@@ -22,6 +22,7 @@ import {
   buildTicketsApiUrl,
   computeInboxSummary,
   DEFAULT_INBOX_STATE,
+  documentSource,
   hasInFlightUploads,
   inboxQueryKey,
   inboxScopeKey,
@@ -103,6 +104,7 @@ export function normalizeDocument(raw: ReceiptStatus | SavedTicket): LineWiseDoc
     ticket?.provenance && typeof ticket.provenance === "object"
       ? (ticket.provenance as {
           page_count?: unknown;
+          source_channel?: unknown;
           source_content_type?: unknown;
           chunk_summary?: unknown;
           math_reconciliation?: unknown;
@@ -139,6 +141,10 @@ export function normalizeDocument(raw: ReceiptStatus | SavedTicket): LineWiseDoc
     id: raw.id,
     ticketId,
     uploadId,
+    sourceChannel: documentSource({
+      uploadId,
+      sourceChannel: upload?.source_channel ?? provenance?.source_channel,
+    }),
     synced: Boolean(ticketId),
     duplicateOfUploadId: upload?.duplicate_of_upload_id ?? null,
     duplicateOfTicketId: upload?.duplicate_of_ticket_id ?? null,

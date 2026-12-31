@@ -7,8 +7,19 @@ export type InboxTab = (typeof INBOX_TABS)[number];
 export const INBOX_SORTS = ["date_desc", "date_asc", "total_desc", "total_asc"] as const;
 export type InboxSort = (typeof INBOX_SORTS)[number];
 
-export const INBOX_SOURCES = ["", "photo", "ticket"] as const;
-export type InboxSource = (typeof INBOX_SOURCES)[number];
+export const INBOX_SOURCES = ["upload", "gmail", "inbound_email", "ticket"] as const;
+export type InboxSource = "" | (typeof INBOX_SOURCES)[number];
+
+export function parseInboxSource(raw: string | null): InboxSource {
+  const source = raw?.trim().toLowerCase();
+  if (source === "photo") return "upload"; // Older inbox bookmarks.
+  return INBOX_SOURCES.find((value) => value === source) ?? "";
+}
+
+export function documentSource(doc: { uploadId?: string; sourceChannel?: unknown }) {
+  return INBOX_SOURCES.find((value) => value === doc.sourceChannel)
+    ?? (doc.uploadId ? "upload" : "ticket");
+}
 
 export const DEFAULT_INBOX_LIMIT = 20;
 export const ALLOWED_INBOX_LIMITS = [10, 20, 50] as const;
@@ -113,8 +124,7 @@ export function parseInboxSearchParams(
   const rawStatus = read("status").trim().toLowerCase();
   const status = (INBOX_TABS.find((t) => t === rawStatus) ?? DEFAULT_INBOX_STATE.status) as InboxTab;
 
-  const rawSource = read("source").trim().toLowerCase();
-  const source = (INBOX_SOURCES.find((s) => s === rawSource) ?? DEFAULT_INBOX_STATE.source) as InboxSource;
+  const source = parseInboxSource(read("source"));
 
   const rawSort = read("sort").trim().toLowerCase();
   const sort = (INBOX_SORTS.find((s) => s === rawSort) ?? DEFAULT_INBOX_STATE.sort) as InboxSort;
@@ -176,7 +186,7 @@ export function documentMatchesFilters(
 ): boolean {
   if (!documentMatchesTab(doc, state.status)) return false;
   if (state.currency && doc.currency.toUpperCase() !== state.currency.toUpperCase()) return false;
-  if (state.source && state.source !== (doc.uploadId ? "photo" : "ticket")) return false;
+  if (state.source && state.source !== documentSource(doc)) return false;
   const term = state.q.trim().toLowerCase();
   if (!term) return true;
   if (matchedTicketIds?.has(doc.id)) return true;

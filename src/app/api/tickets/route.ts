@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
+import { parseInboxSource } from "@/lib/inbox-query";
 
 const ALLOWED_SORTS = new Set(["date_desc", "date_asc", "total_desc", "total_asc"]);
 const ALLOWED_STATUSES = new Set(["all", "needs_review", "verified", "duplicate", "synced"]);
-const ALLOWED_SOURCES = new Set(["photo", "ticket"]);
 
 export async function GET(request: NextRequest) {
   const token = (await cookies()).get("token")?.value;
@@ -27,8 +27,8 @@ export async function GET(request: NextRequest) {
   if (status && ALLOWED_STATUSES.has(status) && status !== "all") {
     upstream.set("status", status);
   }
-  const source = sp.get("source")?.trim().toLowerCase();
-  if (source && ALLOWED_SOURCES.has(source)) upstream.set("source", source);
+  const source = parseInboxSource(sp.get("source"));
+  if (source) upstream.set("source", source);
   const currency = sp.get("currency")?.trim().toUpperCase();
   if (currency) upstream.set("currency", currency);
   const sort = sp.get("sort")?.trim().toLowerCase();
